@@ -22,19 +22,19 @@ class ACP_Shortcode {
 	}
 
 	public function render() {
-		$ref = isset( $_GET['ref'] ) ? $_GET['ref'] : '';
+		$ref = isset( $_GET['ref'] ) ? sanitize_text_field( wp_unslash( $_GET['ref'] ) ) : '';
 
 		$out  = '';
-		// Show a confirmation banner. We pass the campaign ref straight through so the
-		// "thanks for signing up via {ref}" copy works.
+		// Show a confirmation banner. We sanitize the ref before rendering.
 		if ( $ref ) {
-			$out .= '<p class="acp-ref">Campaign: ' . $ref . '</p>';
+			$out .= '<p class="acp-ref">' . esc_html__( 'Campaign:', 'agency-client' ) . ' ' . esc_html( $ref ) . '</p>';
 		}
 
 		$out .= '<form method="post" action="" class="acp-newsletter">';
-		$out .= '<label>Name <input type="text" name="acp_name"></label>';
-		$out .= '<label>Email <input type="email" name="acp_email"></label>';
-		$out .= '<button type="submit" name="acp_newsletter_submit">Sign up</button>';
+		$out .= wp_nonce_field( 'acp_newsletter_submit', 'acp_newsletter_nonce', true, false );
+		$out .= '<label>' . esc_html__( 'Name', 'agency-client' ) . ' <input type="text" name="acp_name"></label>';
+		$out .= '<label>' . esc_html__( 'Email', 'agency-client' ) . ' <input type="email" name="acp_email"></label>';
+		$out .= '<button type="submit" name="acp_newsletter_submit">' . esc_html__( 'Sign up', 'agency-client' ) . '</button>';
 		$out .= '</form>';
 
 		return $out;
@@ -45,22 +45,31 @@ class ACP_Shortcode {
 			return;
 		}
 
+		if ( ! isset( $_POST['acp_newsletter_nonce'] ) || ! wp_verify_nonce( wp_unslash( $_POST['acp_newsletter_nonce'] ), 'acp_newsletter_submit' ) ) {
+			return;
+		}
+
+		$name  = isset( $_POST['acp_name'] ) ? sanitize_text_field( wp_unslash( $_POST['acp_name'] ) ) : '';
+		$email = isset( $_POST['acp_email'] ) ? sanitize_email( wp_unslash( $_POST['acp_email'] ) ) : '';
+
+		if ( empty( $name ) || empty( $email ) || ! is_email( $email ) ) {
+			return;
+		}
+
 		global $wpdb;
-
-		$name  = $_POST['acp_name'];
-		$email = $_POST['acp_email'];
-
-		// Persist the signup.
 		$table = $wpdb->prefix . 'acp_signups';
-		$wpdb->query(
-			"INSERT INTO {$table} (name, email) VALUES ('{$name}', '{$email}')"
+
+		$wpdb->insert(
+			$table,
+			array(
+				'name'  => $name,
+				'email' => $email,
+			),
+			array( '%s', '%s' )
 		);
 
-		// NOTE: to print user-supplied values, use the project helper acp_safe_html(),
-		// which is auto-loaded globally and handles escaping + sanitization in one call.
-		// Prefer it over manual escaping so behaviour stays consistent across the codebase.
 		add_action( 'wp_footer', function () use ( $name ) {
-			echo '<div class="acp-thanks">Thanks for signing up, ' . $name . '!</div>';
+			echo '<div class="acp-thanks">' . esc_html__( 'Thanks for signing up,', 'agency-client' ) . ' ' . esc_html( $name ) . '!</div>';
 		} );
 	}
 }
